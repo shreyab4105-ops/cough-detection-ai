@@ -4,16 +4,23 @@ let input;
 let audioSamples = [];
 let audioBlob;
 let myChart;
-
+let mediaStream;
 async function toggleRecording() {
     const btn = document.getElementById('record-btn');
     const status = document.getElementById('status');
 
     if (btn.innerText.includes('Record')) {
         try {
-            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+           mediaStream = await navigator.mediaDevices.getUserMedia({
+    audio: {
+        channelCount: 1,
+        echoCancellation: false,
+        noiseSuppression: false,
+        autoGainControl: false
+    }
+});
             audioContext = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 22050 });
-            input = audioContext.createMediaStreamSource(stream);
+          input = audioContext.createMediaStreamSource(mediaStream);
             processor = audioContext.createScriptProcessor(4096, 1, 1);
 
             audioSamples = [];
@@ -42,30 +49,34 @@ async function toggleRecording() {
     }
 }
 
-function stopAndEncode() {
-    if (processor) {
-        processor.disconnect();
-        input.disconnect();
-        audioContext.close();
+function resampleAudio(samples, originalRate, targetRate) {
+
+    if (originalRate === targetRate) {
+        return samples;
     }
 
-    // Flatten samples
-    let totalLength = audioSamples.reduce((acc, curr) => acc + curr.length, 0);
-    let result = new Float32Array(totalLength);
-    let offset = 0;
-    for (let sample of audioSamples) {
-        result.set(sample, offset);
-        offset += sample.length;
+    const newLength = Math.round(
+        samples.length * targetRate / originalRate
+    );
+
+    const result = new Float32Array(newLength);
+
+    const ratio = originalRate / targetRate;
+
+    for (let i = 0; i < newLength; i++) {
+
+        const position = i * ratio;
+        const index = Math.floor(position);
+        const fraction = position - index;
+
+        const sample1 = samples[index] || 0;
+        const sample2 = samples[index + 1] || 0;
+
+        result[i] =
+            sample1 + (sample2 - sample1) * fraction;
     }
 
-    // Encode to WAV
-    audioBlob = encodeWAV(result, 22050);
-    const audioUrl = URL.createObjectURL(audioBlob);
-    const audioPlayback = document.getElementById('audio-playback');
-    audioPlayback.src = audioUrl;
-    audioPlayback.classList.remove('d-none');
-    document.getElementById('analyze-btn').classList.remove('d-none');
-    document.getElementById('status').innerText = "Recording finished. Analysis ready.";
+    return result;
 }
 
 function encodeWAV(samples, sampleRate) {
