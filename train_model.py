@@ -19,23 +19,20 @@ from utils import extract_features
 
 
 # =====================================
-# 1. PATHS AND CATEGORIES
+# 1. DATASET PATH
 # =====================================
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 DATA_DIR = os.path.join(BASE_DIR, "Source")
 
-MODEL_PATH = os.path.join(BASE_DIR, "cough_model.pkl")
-LABEL_PATH = os.path.join(BASE_DIR, "labels.pkl")
-
 categories = [
-    "Asthama",
-    "CROUP",
-    "LTRI",
-    "NORMAL",
-    "PNEUMONIA",
-    "URTI"
+    'Asthama',
+    'CROUP',
+    'LTRI',
+    'NORMAL',
+    'PNEUMONIA',
+    'URTI'
 ]
 
 X = []
@@ -43,6 +40,7 @@ y = []
 
 random.seed(42)
 
+print("\n========== COUGH DETECTION TRAINING ==========")
 print("Training categories:", categories)
 
 
@@ -50,11 +48,11 @@ print("Training categories:", categories)
 # 2. LOAD AUDIO FILES
 # =====================================
 
-for idx, category in enumerate(categories):
+for idx, cat in enumerate(categories):
 
-    folder = os.path.join(DATA_DIR, category)
+    folder = os.path.join(DATA_DIR, cat)
 
-    if not os.path.exists(folder):
+    if not os.path.isdir(folder):
         print("Folder not found:", folder)
         continue
 
@@ -65,44 +63,44 @@ for idx, category in enumerate(categories):
 
     random.shuffle(files)
 
-    print(category, "files:", len(files))
+    print(cat, "files:", len(files))
 
-    for file_path in files:
+    for f in files:
 
         try:
-            audio, sr = librosa.load(
-                file_path,
+            y_audio, sr = librosa.load(
+                f,
                 sr=22050,
                 mono=True
             )
 
-            if len(audio) == 0:
+            if len(y_audio) == 0:
                 continue
 
-            # Convert audio to 6 seconds
-            target_length = 6 * sr
+            # Pad or trim audio to 6 seconds
+            target_len = 6 * sr
 
-            if len(audio) < target_length:
-                audio = np.pad(
-                    audio,
-                    (0, target_length - len(audio))
+            if len(y_audio) < target_len:
+                y_audio = np.pad(
+                    y_audio,
+                    (0, target_len - len(y_audio))
                 )
             else:
-                audio = audio[:target_length]
+                y_audio = y_audio[:target_len]
 
-            # Extract features
-            features = extract_features(audio, sr)
+            # Extract 42 features
+            features = extract_features(y_audio, sr)
 
             if features is not None and len(features) == 42:
                 X.append(features)
                 y.append(idx)
 
         except Exception as e:
-            print("Error processing:", file_path, e)
+            print("Error processing:", f, e)
 
 
 # =====================================
-# 3. CONVERT TO NUMPY ARRAYS
+# 3. CONVERT DATA
 # =====================================
 
 X = np.array(X, dtype=np.float32)
@@ -111,7 +109,7 @@ y = np.array(y)
 print("\nTotal samples:", len(X))
 
 if len(X) == 0:
-    raise ValueError("No audio samples found. Check the Source folder.")
+    raise ValueError("No audio files found. Check your Source folder.")
 
 if len(np.unique(y)) < 2:
     raise ValueError("At least two classes are required.")
@@ -132,13 +130,13 @@ X, y = shuffle(
 
 
 # =====================================
-# 5. SPLIT DATASET
+# 5. TRAIN TEST SPLIT
 # =====================================
 
 X_train, X_test, y_train, y_test = train_test_split(
     X,
     y,
-    test_size=0.20,
+    test_size=0.2,
     random_state=42,
     stratify=y
 )
@@ -148,7 +146,7 @@ print("Testing samples:", len(X_test))
 
 
 # =====================================
-# 6. RANDOM FOREST CLASSIFIER
+# 6. RANDOM FOREST MODEL
 # =====================================
 
 model = RandomForestClassifier(
@@ -158,22 +156,22 @@ model = RandomForestClassifier(
     n_jobs=-1
 )
 
-print("\nTraining model...")
+print("\nTraining Random Forest model...")
 
 model.fit(X_train, y_train)
 
 
 # =====================================
-# 7. PREDICTION
+# 7. PREDICTION AND ACCURACY
 # =====================================
 
 y_pred = model.predict(X_test)
 
-accuracy = accuracy_score(y_test, y_pred)
+acc = accuracy_score(y_test, y_pred)
 
 print("\n========== MODEL ACCURACY ==========")
 
-print("Accuracy:", round(accuracy * 100, 2), "%")
+print("Accuracy:", round(acc * 100, 2), "%")
 
 
 # =====================================
@@ -182,15 +180,15 @@ print("Accuracy:", round(accuracy * 100, 2), "%")
 
 print("\n========== CLASSIFICATION REPORT ==========")
 
-report = classification_report(
-    y_test,
-    y_pred,
-    labels=list(range(len(categories))),
-    target_names=categories,
-    zero_division=0
+print(
+    classification_report(
+        y_test,
+        y_pred,
+        labels=list(range(len(categories))),
+        target_names=categories,
+        zero_division=0
+    )
 )
-
-print(report)
 
 
 # =====================================
@@ -209,12 +207,12 @@ print(cm)
 
 
 # =====================================
-# 10. CLASS-WISE CORRECT PREDICTIONS
+# 10. CLASS-WISE ACCURACY
 # =====================================
 
-print("\n========== CLASS-WISE RESULTS ==========")
+print("\n========== CLASS-WISE ACCURACY ==========")
 
-for idx, category in enumerate(categories):
+for idx, cat in enumerate(categories):
 
     total = np.sum(y_test == idx)
 
@@ -222,20 +220,14 @@ for idx, category in enumerate(categories):
         (y_test == idx) & (y_pred == idx)
     )
 
-    if total > 0:
-        class_accuracy = (correct / total) * 100
-    else:
-        class_accuracy = 0
+    accuracy = (
+        (correct / total) * 100
+        if total > 0 else 0
+    )
 
     print(
-        category,
-        ":",
-        round(class_accuracy, 2),
-        "% (",
-        correct,
-        "/",
-        total,
-        ")"
+        f"{cat}: {accuracy:.2f}% "
+        f"({correct}/{total})"
     )
 
 
@@ -243,10 +235,13 @@ for idx, category in enumerate(categories):
 # 11. SAVE MODEL AND LABELS
 # =====================================
 
+MODEL_PATH = os.path.join(BASE_DIR, "cough_model.pkl")
+LABEL_PATH = os.path.join(BASE_DIR, "labels.pkl")
+
 joblib.dump(model, MODEL_PATH)
 joblib.dump(categories, LABEL_PATH)
 
-print("\n========== SAVING ==========")
+print("\n========== SAVING COMPLETE ==========")
 
 print("Model saved:", MODEL_PATH)
 print("Labels saved:", LABEL_PATH)
