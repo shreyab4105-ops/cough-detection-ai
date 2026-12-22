@@ -1,112 +1,210 @@
+
 <!DOCTYPE html>
 <html lang="en">
 
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
     <title>Cough Detection AI</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-    <!-- Modern Fonts -->
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600&display=swap" rel="stylesheet">
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='style.css') }}">
+
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600&display=swap"
+          rel="stylesheet">
+
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <link rel="manifest" href="{{url_for('static',filename='manifest.json')}}>
-        <meta name ="theme-color" content="#2563eb">
+
+    <link rel="manifest"
+          href="{{ url_for('static', filename='manifest.json') }}">
+
+    <meta name="theme-color" content="#2563eb">
 </head>
 
 <body>
+
     <div class="container">
+
         <header>
             <h1>Cough Detection AI</h1>
-            <p>Smart diagnostic sound analysis for respiratory health monitoring.</p>
+            <p>Smart cough sound analysis for respiratory health monitoring.</p>
         </header>
 
         <main>
+
+            <!-- AUDIO UPLOAD AND RECORDING -->
+
             <div id="upload-section" class="card">
+
                 <div class="card-header">
                     <div class="header-icon"></div>
                     <h2>Cough Analysis Engine</h2>
                 </div>
+
                 <div class="card-body text-center">
+
                     <div class="audio-controls mb-4">
-                        <input type="file" id="audio-file" accept="audio/*" class="d-none" onchange="loadFile(event)">
-                        <button id="upload-btn" onclick="document.getElementById('audio-file').click()"
+
+                        <input
+                            type="file"
+                            id="audio-file"
+                            accept=".wav,.mp3,.ogg,.flac,.m4a,audio/*"
+                            class="d-none"
+                            onchange="loadFile(event)"
+                        >
+
+                        <button
+                            id="upload-btn"
+                            onclick="document.getElementById('audio-file').click()"
                             class="btn btn-primary">
                             <span>Upload Cough Sample</span>
                         </button>
-                        <button id="record-btn" onclick="toggleRecording()" class="btn btn-danger">
+
+                        <button
+                            id="record-btn"
+                            onclick="toggleRecording()"
+                            class="btn btn-danger">
                             <span>Record Live Cough</span>
                         </button>
+
                     </div>
-                    <div id="status" class="text-muted small">Systems Ready. Awaiting acoustic input.</div>
-                    <audio id="audio-playback" controls class="my-3 w-100 d-none"></audio>
-                    <button id="analyze-btn" onclick="analyzeAudio()" class="btn btn-success d-none">
-                        START DIAGNOSTIC SCAN
+
+                    <div id="status" class="text-muted small">
+                        Systems Ready. Awaiting audio input.
+                    </div>
+
+                    <audio
+                        id="audio-playback"
+                        controls
+                        class="my-3 w-100 d-none">
+                    </audio>
+
+                    <button
+                        id="analyze-btn"
+                        onclick="analyzeAudio()"
+                        class="btn btn-success d-none">
+                        START ANALYSIS
                     </button>
+
                 </div>
             </div>
 
+            <!-- PREDICTION RESULT -->
+
             <div id="result-section" class="card d-none">
+
                 <div class="card-body">
+
                     <div class="row align-items-center">
+
                         <div class="col-md-6 text-center">
-                            <h3 class="text-secondary small text-uppercase fw-bold mb-3">Primary Diagnosis</h3>
-                            <div id="prediction-label" class="display-4">---</div>
-                            <div id="confidence-info" class="mt-4 text-muted"></div>
+
+                            <h3 class="text-secondary small text-uppercase fw-bold mb-3">
+                                Prediction Result
+                            </h3>
+
+                            <div id="prediction-label" class="display-4">
+                                ---
+                            </div>
+
+                            <div id="confidence-info" class="mt-4 text-muted">
+                            </div>
+
                         </div>
+
                         <div class="col-md-6">
+
                             <div class="chart-container">
                                 <canvas id="analysis-chart"></canvas>
                             </div>
+
                         </div>
+
                     </div>
+
                 </div>
             </div>
 
+            <!-- DISEASE CATEGORIES -->
+
             <div class="disorder-grid">
+
                 <div class="disorder-item">
                     <h4>Asthma</h4>
-                    <p class="small text-muted">Chronic airway inflammation detection through unique spectral
-                        signatures.</p>
+                    <p class="small text-muted">
+                        Audio classification category.
+                    </p>
                 </div>
+
                 <div class="disorder-item">
                     <h4>Croup</h4>
-                    <p class="small text-muted">Vocal cord pulse analysis for viral infection monitoring.</p>
+                    <p class="small text-muted">
+                        Audio classification category.
+                    </p>
                 </div>
+
                 <div class="disorder-item">
                     <h4>Pneumonia</h4>
-                    <p class="small text-muted">Deep lung resonance profiling to identify complex inflammation.</p>
+                    <p class="small text-muted">
+                        Audio classification category.
+                    </p>
                 </div>
+
                 <div class="disorder-item">
                     <h4>URTI</h4>
-                    <p class="small text-muted">Upper respiratory mapping for cold and influenza screening.</p>
+                    <p class="small text-muted">
+                        Audio classification category.
+                    </p>
                 </div>
+
             </div>
+
         </main>
 
         <footer>
-            <p>ADVANCED DIAGNOSTIC PROTOTYPE v2.4 // SECURE LOCAL INSTANCE</p>
+            <p>
+                COUGH DETECTION AI // EXPERIMENTAL PROTOTYPE
+            </p>
+            <p>
+                This system is for educational purposes and is not a medical diagnostic tool.
+            </p>
         </footer>
+
     </div>
 
-    <!-- Scanner Overlay -->
+    <!-- LOADING OVERLAY -->
+
     <div id="loading-overlay" class="overlay d-none">
+
         <div class="scan-line"></div>
         <div class="spinner"></div>
-        <p class="mt-4 text-white letter-spacing-1">ANALYZING COUGH PATTERN...</p>
+
+        <p class="mt-4 text-white letter-spacing-1">
+            ANALYZING COUGH AUDIO...
+        </p>
+
     </div>
 
+    <!-- JAVASCRIPT -->
+
     <script src="{{ url_for('static', filename='script.js') }}"></script>
-        <script>
-            if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register(
-      "{{ url_for('static', filename='service-worker.js') }}"
-    );
-  });
-}
-</script>
+
+    <script>
+        if ("serviceWorker" in navigator) {
+
+            window.addEventListener("load", () => {
+
+                navigator.serviceWorker.register(
+                    "{{ url_for('static', filename='service-worker.js') }}"
+                ).catch(error => {
+                    console.error("Service worker error:", error);
+                });
+
+            });
+
+        }
+    </script>
 
 </body>
-
 </html>
-
