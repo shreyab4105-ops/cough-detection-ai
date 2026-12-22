@@ -1,5 +1,6 @@
 
 import os
+import tempfile
 import numpy as np
 import librosa
 import joblib
@@ -13,13 +14,13 @@ from pydub import AudioSegment
 # --------------------------------
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-TEMPLATE_DIR = os.path.join(BASE_DIR, "templates")
 
-app = Flask(__name__, template_folder=TEMPLATE_DIR)
-
-AudioSegment.converter = (
-    r"C:\Users\ACER\Downloads\ffmpeg-8.1-essentials_build\bin\ffmpeg.exe"
+app = Flask(
+    __name__,
+    template_folder=os.path.join(BASE_DIR, "templates")
 )
+
+app.config["MAX_CONTENT_LENGTH"] = 20 * 1024 * 1024
 
 # --------------------------------
 # LOAD MODEL AND LABELS
@@ -49,17 +50,32 @@ def home():
 def predict():
 
     if "audio" not in request.files:
-        return jsonify({"error": "No audio uploaded"}), 400
+        return jsonify({"error": "No audio file received"}), 400
 
     file = request.files["audio"]
 
-    temp_path = os.path.join(BASE_DIR, "temp.wav")
+    if not file.filename:
+        return jsonify({"error": "No file selected"}), 400
+
+    temp_path = None
 
     try:
+        # Save upload with a temporary unique filename
+        with tempfile.NamedTemporaryFile(
+            suffix=".wav",
+            delete=False,
+            dir=BASE_DIR
+        ) as temp:
+            temp_path = temp.name
+            file.save(temp_path)
 
-        file.save(temp_path)
+        if os.path.getsize(temp_path) == 0:
+            return jsonify({"error": "Uploaded audio is empty"}), 400
 
-        # Load audio
+        # --------------------------------
+        # LOAD AUDIO
+        # --------------------------------
+
         try:
             y, sr = librosa.load(
                 temp_path,
@@ -67,19 +83,36 @@ def predict():
                 mono=True
             )
 
-        except Exception as audio_error:
-            print("Librosa loading error:", audio_error)
+        except Exception as e:
+            print("Librosa error:", e)
 
             audio = AudioSegment.from_file(temp_path)
             audio = audio.set_frame_rate(22050).set_channels(1)
 
-            y = np.array(
-                audio.get_array_of_samples(),
-                dtype=np.float32
+            samples = np.array(
+                audio.get_array_of_samples()
             )
 
-            y = y / 32768.0
+            y = samples.astype(np.float32) / 32768.0
             sr = 22050
+
+        if len(y) == 0:
+            return jsonify({"error": "No audio data found"}), 400
+
+        # --------------------------------
+        # AUDIO VALIDATION
+        # --------------------------------
+
+        peak = float(np.max(np.abs(y)))
+
+        print("Sample rate:", sr)
+        print("Original duration:", len(y) / sr)
+        print("Peak amplitude:", peak)
+
+        if peak < 0.001:
+            return jsonify({
+                "error": "Audio is too quiet. Please record again."
+            }), 400
 
         # --------------------------------
         # PAD OR TRIM TO 6 SECONDS
@@ -88,16 +121,9 @@ def predict():
         target_len = 6 * sr
 
         if len(y) < target_len:
-            y = np.pad(
-                y,
-                (0, target_len - len(y))
-            )
+            y = np.pad(y, (0, target_len - len(y)))
         else:
             y = y[:target_len]
-
-        print("\nAudio sample rate:", sr)
-        print("Audio duration:", len(y) / sr)
-        print("Audio maximum amplitude:", np.max(np.abs(y)))
 
         # --------------------------------
         # FEATURE EXTRACTION
@@ -110,8 +136,14 @@ def predict():
                 "error": "Feature extraction failed"
             }), 500
 
+        features = np.asarray(features, dtype=np.float32)
+
+        if features.shape != (42,):
+            return jsonify({
+                "error": "Unexpected feature shape: " + str(features.shape)
+            }), 500
+
         print("Feature shape:", features.shape)
-        print("Feature values:", features)
 
         # --------------------------------
         # PREDICTION
@@ -119,32 +151,22 @@ def predict():
 
         pred = model.predict([features])[0]
 
+        if int(pred) < 0 or int(pred) >= len(categories):
+            return jsonify({
+                "error": "Model returned an unknown class"
+            }), 500
+
         label = categories[int(pred)]
 
         probs = model.predict_proba([features])[0]
 
         prob_dict = {
-            categories[int(cls)]: float(prob)
+            categories[int(cls)]: round(float(prob) * 100, 2)
             for cls, prob in zip(model.classes_, probs)
         }
 
-        # --------------------------------
-        # PRINT RESULTS IN TERMINAL
-        # --------------------------------
-
-        print("\n------------------------------")
-        print("PREDICTION:", label)
-        print("------------------------------")
-
-        for category, probability in prob_dict.items():
-            print(
-                category,
-                ":",
-                round(probability * 100, 2),
-                "%"
-            )
-
-        print("------------------------------\n")
+        print("\nPrediction:", label)
+        print("Probabilities:", prob_dict)
 
         return jsonify({
             "label": label,
@@ -153,7 +175,7 @@ def predict():
 
     except Exception as e:
 
-        print("Prediction error:", str(e))
+        print("Prediction error:", repr(e))
 
         return jsonify({
             "error": str(e)
@@ -161,8 +183,19 @@ def predict():
 
     finally:
 
-        if os.path.exists(temp_path):
+        if temp_path and os.path.exists(temp_path):
             os.remove(temp_path)
+
+
+# --------------------------------
+# FILE SIZE ERROR
+# --------------------------------
+
+@app.errorhandler(413)
+def file_too_large(error):
+    return jsonify({
+        "error": "Audio file is too large. Maximum size is 20 MB."
+    }), 413
 
 
 # --------------------------------
