@@ -18,9 +18,9 @@ from sklearn.utils import shuffle
 from utils import extract_features
 
 
-# -----------------------------
-# PATHS AND CATEGORIES
-# -----------------------------
+# =====================================
+# 1. PATHS AND CATEGORIES
+# =====================================
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -43,20 +43,18 @@ y = []
 
 random.seed(42)
 
-print("\n========== COUGH DETECTION TRAINING ==========")
-print("Dataset folder:", DATA_DIR)
-print("Categories:", categories)
+print("Training categories:", categories)
 
 
-# -----------------------------
-# LOAD AUDIO AND EXTRACT FEATURES
-# -----------------------------
+# =====================================
+# 2. LOAD AUDIO FILES
+# =====================================
 
 for idx, category in enumerate(categories):
 
     folder = os.path.join(DATA_DIR, category)
 
-    if not os.path.isdir(folder):
+    if not os.path.exists(folder):
         print("Folder not found:", folder)
         continue
 
@@ -67,7 +65,7 @@ for idx, category in enumerate(categories):
 
     random.shuffle(files)
 
-    print(f"\n{category}: {len(files)} audio files")
+    print(category, "files:", len(files))
 
     for file_path in files:
 
@@ -81,7 +79,7 @@ for idx, category in enumerate(categories):
             if len(audio) == 0:
                 continue
 
-            # Make every audio sample 6 seconds
+            # Convert audio to 6 seconds
             target_length = 6 * sr
 
             if len(audio) < target_length:
@@ -92,7 +90,7 @@ for idx, category in enumerate(categories):
             else:
                 audio = audio[:target_length]
 
-            # Extract 42 features
+            # Extract features
             features = extract_features(audio, sr)
 
             if features is not None and len(features) == 42:
@@ -100,36 +98,31 @@ for idx, category in enumerate(categories):
                 y.append(idx)
 
         except Exception as e:
-            print("Error processing:", file_path)
-            print(e)
+            print("Error processing:", file_path, e)
 
 
-# -----------------------------
-# CHECK DATASET
-# -----------------------------
+# =====================================
+# 3. CONVERT TO NUMPY ARRAYS
+# =====================================
 
 X = np.array(X, dtype=np.float32)
 y = np.array(y)
 
-print("\n========== DATASET SUMMARY ==========")
-print("Total samples:", len(X))
-
-for idx, category in enumerate(categories):
-    print(category, ":", np.sum(y == idx))
+print("\nTotal samples:", len(X))
 
 if len(X) == 0:
-    raise ValueError("No audio samples were loaded.")
+    raise ValueError("No audio samples found. Check the Source folder.")
 
 if len(np.unique(y)) < 2:
-    raise ValueError("At least two classes are required for training.")
+    raise ValueError("At least two classes are required.")
 
 if X.shape[1] != 42:
     raise ValueError("Expected 42 features, got " + str(X.shape[1]))
 
 
-# -----------------------------
-# SHUFFLE DATA
-# -----------------------------
+# =====================================
+# 4. SHUFFLE DATA
+# =====================================
 
 X, y = shuffle(
     X,
@@ -138,9 +131,9 @@ X, y = shuffle(
 )
 
 
-# -----------------------------
-# TRAIN-TEST SPLIT
-# -----------------------------
+# =====================================
+# 5. SPLIT DATASET
+# =====================================
 
 X_train, X_test, y_train, y_test = train_test_split(
     X,
@@ -154,9 +147,9 @@ print("\nTraining samples:", len(X_train))
 print("Testing samples:", len(X_test))
 
 
-# -----------------------------
-# RANDOM FOREST MODEL
-# -----------------------------
+# =====================================
+# 6. RANDOM FOREST CLASSIFIER
+# =====================================
 
 model = RandomForestClassifier(
     n_estimators=500,
@@ -165,44 +158,44 @@ model = RandomForestClassifier(
     n_jobs=-1
 )
 
-print("\nTraining Random Forest model...")
+print("\nTraining model...")
 
 model.fit(X_train, y_train)
 
 
-# -----------------------------
-# MODEL PREDICTION
-# -----------------------------
+# =====================================
+# 7. PREDICTION
+# =====================================
 
 y_pred = model.predict(X_test)
 
 accuracy = accuracy_score(y_test, y_pred)
 
-print("\n========== MODEL RESULTS ==========")
+print("\n========== MODEL ACCURACY ==========")
 
 print("Accuracy:", round(accuracy * 100, 2), "%")
 
 
-# -----------------------------
-# CLASSIFICATION REPORT
-# -----------------------------
+# =====================================
+# 8. CLASSIFICATION REPORT
+# =====================================
 
 print("\n========== CLASSIFICATION REPORT ==========")
 
-print(
-    classification_report(
-        y_test,
-        y_pred,
-        labels=list(range(len(categories))),
-        target_names=categories,
-        zero_division=0
-    )
+report = classification_report(
+    y_test,
+    y_pred,
+    labels=list(range(len(categories))),
+    target_names=categories,
+    zero_division=0
 )
 
+print(report)
 
-# -----------------------------
-# CONFUSION MATRIX
-# -----------------------------
+
+# =====================================
+# 9. CONFUSION MATRIX
+# =====================================
 
 print("\n========== CONFUSION MATRIX ==========")
 
@@ -215,15 +208,47 @@ cm = confusion_matrix(
 print(cm)
 
 
-# -----------------------------
-# SAVE MODEL AND LABELS
-# -----------------------------
+# =====================================
+# 10. CLASS-WISE CORRECT PREDICTIONS
+# =====================================
+
+print("\n========== CLASS-WISE RESULTS ==========")
+
+for idx, category in enumerate(categories):
+
+    total = np.sum(y_test == idx)
+
+    correct = np.sum(
+        (y_test == idx) & (y_pred == idx)
+    )
+
+    if total > 0:
+        class_accuracy = (correct / total) * 100
+    else:
+        class_accuracy = 0
+
+    print(
+        category,
+        ":",
+        round(class_accuracy, 2),
+        "% (",
+        correct,
+        "/",
+        total,
+        ")"
+    )
+
+
+# =====================================
+# 11. SAVE MODEL AND LABELS
+# =====================================
 
 joblib.dump(model, MODEL_PATH)
 joblib.dump(categories, LABEL_PATH)
 
-print("\n========== SAVING COMPLETE ==========")
-print("Model saved at:", MODEL_PATH)
-print("Labels saved at:", LABEL_PATH)
+print("\n========== SAVING ==========")
+
+print("Model saved:", MODEL_PATH)
+print("Labels saved:", LABEL_PATH)
 
 print("\nTraining completed successfully!")
